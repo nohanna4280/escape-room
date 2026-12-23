@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사내톡</title>
+<meta name="claude:search" content="사내 메신저 화면으로 하는 방탈출 게임. 회사에 갇힌 동료와 채팅하며 사진과 다른 대화방에서 단서를 찾아 네 자리 비밀번호를 맞힌다. 난이도 선택, 배터리 제한, 지금 탈출 중인 사람 목록과 방명록이 있다. Messenger-style escape room puzzle game.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Nanum+Pen+Script&display=swap">
+<style>
+  /* VOICE: 퇴근 후 조용한 사무실, 다급한 후배의 메시지. IDEA: 진짜 사내 메신저가 곧 방탈출 무대.
+     PICTURE: 채팅창과 후배가 보낸 사진. COLOUR: 메신저 블루 + 경고 레드 + 회색 크롬. TYPE: Noto Sans KR, 손글씨는 Nanum Pen Script.
+     LAYOUT: 대화 목록 | 채팅 | 대화방 정보, 좁으면 목록이 위로, 정보는 숨김 */
+  :root{color-scheme:light dark;--bg:light-dark(#EEF1F4,#15181C);--panel:light-dark(#FFFFFF,#1D2126);--chat:light-dark(#F6F8FA,#181B20);--line:light-dark(#DDE2E7,#2C323A);--ink:light-dark(#1E2329,#E6E9ED);--sub:light-dark(#5C6670,#A3ABB5);--bub:light-dark(#FFFFFF,#252A31);--acc:#2563A8;--accSoft:light-dark(#E8F0FA,#1E2C3E);--red:light-dark(#B42318,#FF8A80);--redSoft:light-dark(#FDECEA,#3A1D1B);--ok:light-dark(#17603A,#7FD8A4);--okSoft:light-dark(#E3F4EA,#163322)}
+  :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+  *{box-sizing:border-box;min-width:0}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow:hidden}
+  button,input{font:inherit;color:inherit}
+  button{cursor:pointer}
+  :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+  .sr{position:absolute;left:-9999px}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+  #start{height:100%;overflow:auto;padding:40px 20px}
+  .wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:26px}
+  .st-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}
+  .st-head h1{margin:4px 0;font-size:clamp(26px,4vw,34px);line-height:1.15}
+  .st-head p{margin:0;color:var(--sub)}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:14px}
+  .card.dark{background:#1E2329;color:#E6E9ED;border-color:#1E2329;--sub:#A3ABB5;--line:#3A424C}
+  .card.locked{opacity:.72}
+  .who{display:flex;gap:12px;align-items:center}
+  .av{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font-weight:700;flex-shrink:0}
+  .who b{display:block}.who small{color:var(--sub);font-size:13px}
+  .tag{margin-left:auto;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
+  .preview{background:var(--chat);border-radius:4px 14px 14px 14px;padding:11px 14px;font-size:14px}
+  .card.dark .preview{background:#2A3038}
+  dl.spec{margin:0;display:grid;grid-template-columns:76px 1fr;row-gap:5px;font-size:13px}
+  dl.spec dt{color:var(--sub)}dl.spec dd{margin:0}
+  .meter{display:flex;align-items:center;gap:8px}.meter span{flex:1;height:8px;border-radius:999px;background:var(--bg);overflow:hidden}.meter i{display:block;height:100%}
+  .rec{font-size:12px;color:var(--sub)}
+  .btn{min-height:48px;border-radius:10px;border:1px solid var(--line);background:transparent;font-weight:700}
+  .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+  .btn:disabled{cursor:not-allowed;opacity:.6}
+  .foot{font-size:13px;color:var(--sub)}
+  .namebar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+  .namebar label{font-weight:700;font-size:14px}
+  .namebar input{min-height:42px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--chat);font-size:16px;width:200px}
+  .muted{color:var(--sub);font-size:13px}
+  .social{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:18px;align-items:start}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+  .box h2{margin:0 0 12px;font-size:17px;display:flex;align-items:center;gap:8px}
+  .live{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .live:last-child{border-bottom:0}
+  .live .dot{width:8px;height:8px;border-radius:50%;background:#2E9E5E;flex-shrink:0;animation:pulse 1.6s infinite}
+  .live .dot.win{background:#E0A03A}
+  .live small{color:var(--sub);margin-left:auto;white-space:nowrap;font-size:12px}
+  @keyframes pulse{50%{opacity:.35}}
+  .gbList{max-height:420px;overflow:auto}
+  .gb{padding:10px 0;border-bottom:1px solid var(--line)}
+  .gb:last-child{border-bottom:0}
+  .gb b{font-size:14px}.gb time{color:var(--sub);font-size:12px;margin-left:6px}
+  .gb .rt{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;background:var(--accSoft);color:var(--acc);margin-left:6px}
+  .gb p{margin:4px 0 0;font-size:14px;white-space:pre-line;overflow-wrap:anywhere}
+  form.gbf{display:flex;gap:8px;margin-bottom:8px}
+  form.gbf input{flex:1;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--chat);font-size:16px}
+  form.gbf button{min-height:44px;padding:0 16px;border:0;border-radius:8px;background:var(--acc);color:#fff;font-weight:700;white-space:nowrap}
+  form.gbf button:disabled{opacity:.5;cursor:not-allowed}
+  #liveSide .live{font-size:13px;padding:6px 0}
+</style>
+<section id="start" aria-label="난이도 선택"></section>
+
+<style>
+  #game{height:100%;display:none;grid-template-columns:290px minmax(0,1fr) 290px}
+  #game.on{display:grid}
+  .list{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:auto}
+  .list-h{display:flex;justify-content:space-between;align-items:center;padding:16px 16px 10px}
+  .list-h b{font-size:18px}.list-h button{border:1px solid var(--line);background:transparent;border-radius:6px;padding:4px 10px;font-size:12px;color:var(--sub)}
+  .room{display:flex;gap:10px;align-items:center;padding:11px 16px;border:0;background:transparent;text-align:left;width:100%}
+  .room.on{background:var(--accSoft)}
+  .room .av{width:40px;height:40px;border-radius:10px;font-size:15px}
+  .room .t{flex:1;display:flex;flex-direction:column}
+  .room .t b{font-size:14px}.room .t span{font-size:13px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .badge{font-size:11px;color:#fff;background:#D93A2B;border-radius:999px;padding:1px 7px}
+  .chat{display:flex;flex-direction:column;background:var(--chat);min-height:0}
+  .chat-h{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .chat-h b{display:block}.chat-h small{color:var(--sub);font-size:12px}
+  .chat-h .r{display:flex;gap:14px;align-items:center;font-size:13px;white-space:nowrap}
+  #hdBat{color:var(--red);font-weight:500;display:none}
+  #log{flex:1;overflow:auto;padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+  .day{align-self:center;font-size:12px;color:var(--sub);background:var(--line);padding:2px 12px;border-radius:999px}
+  .sys{align-self:center;font-size:12px;color:var(--red);background:var(--redSoft);padding:4px 12px;border-radius:999px;text-align:center}
+  .sys.ok{color:var(--ok);background:var(--okSoft)}
+  .m{display:flex;gap:8px;align-items:flex-end;max-width:min(560px,82%)}
+  .m .bub{background:var(--bub);border:1px solid var(--line);padding:9px 12px;border-radius:4px 14px 14px 14px;white-space:pre-line;overflow-wrap:anywhere}
+  .m.me{align-self:flex-end;flex-direction:row-reverse}
+  .m.me .bub{background:var(--acc);border-color:var(--acc);color:#fff;border-radius:14px 4px 14px 14px}
+  .m time{font-size:11px;color:var(--sub);flex-shrink:0;white-space:nowrap;text-align:right}
+  .m time .rd{display:block;color:#E0A03A;font-weight:700}
+  .cardbtns{display:flex;gap:8px}.cardbtns .btn{flex:1}.cardbtns .btn.sm{flex:0 0 auto;padding:0 16px;font-weight:500}
+  .m .nm{font-size:12px;color:var(--sub);margin-bottom:2px}
+  .m .col{display:flex;flex-direction:column}
+  .photo{padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;width:190px;height:140px;cursor:zoom-in;background:#2A2F36;line-height:0}
+  .photo svg{width:100%;height:100%}
+  .typing{font-size:13px;color:var(--sub);font-style:italic;min-height:20px;padding:0 20px 4px}
+  form.compose{display:flex;gap:8px;align-items:center;padding:10px 14px;background:var(--panel);border-top:1px solid var(--line)}
+  form.compose input{flex:1;min-height:46px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--chat);font-size:16px}
+  form.compose button{min-height:46px;padding:0 18px;border:0;border-radius:8px;background:var(--acc);color:#fff;font-weight:700}
+  form.compose button:disabled{opacity:.5;cursor:not-allowed}
+  .info{background:var(--panel);border-left:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:22px;overflow:auto}
+  .info h2{margin:0 0 8px;font-size:14px}
+  .bar{height:10px;background:var(--bg);border-radius:999px;overflow:hidden}.bar i{display:block;height:100%;transition:width .4s,background .4s}
+  .info small{display:block;font-size:12px;color:var(--sub);margin-top:6px}
+  .pin{font-size:13px;padding:8px 10px;background:var(--chat);border-radius:6px;margin-bottom:6px}
+  .pin.empty{color:var(--sub)}
+  .thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .thumbs button{aspect-ratio:1;border:1px solid var(--line);border-radius:6px;padding:0;overflow:hidden;line-height:0;background:#2A2F36}
+  .thumbs button svg{width:100%;height:100%}
+  .thumbs span{aspect-ratio:1;border:1px dashed var(--line);border-radius:6px}
+  .hintBtn{min-height:42px;border:1px solid var(--line);border-radius:8px;background:transparent;font-size:13px;width:100%}
+  .mbtn{display:none;min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:transparent;font-size:13px}.mbtn:disabled{opacity:.5}
+  @media (max-width:1000px){#game{grid-template-columns:250px minmax(0,1fr)}.info{display:none}#hdBat,#hintM{display:inline-block}}
+  @media (max-width:700px){
+    #game{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+    .list{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}
+    #rooms{display:flex}.list-h{display:none}#quitM{display:inline-block}.chat-h{flex-wrap:wrap;gap:6px 12px;padding:10px 14px}.room{width:auto;flex:none;flex-direction:column;gap:4px;padding:8px 10px}.room .t span{display:none}.room .t b{font-size:12px}
+    .m{max-width:92%}
+  }
+</style>
+<div id="game">
+  <aside class="list" aria-label="대화 목록">
+    <div class="list-h"><b>사내톡</b><button id="quitBtn">나가기</button></div>
+    <div id="rooms"></div>
+  </aside>
+  <main class="chat">
+    <header class="chat-h">
+      <div><b id="rTitle"></b><small id="rSub"></small></div>
+      <div class="r"><span id="liveCnt" style="color:#2E9E5E"></span><span id="hdBat"></span><span id="clock" style="color:var(--sub)"></span><button class="mbtn" id="hintM">힌트</button><button class="mbtn" id="quitM">나가기</button></div>
+    </header>
+    <div id="log" aria-live="polite"></div>
+    <div class="typing" id="typing"></div>
+    <form class="compose" id="compose" autocomplete="off">
+      <label class="sr" for="msg">메시지 입력</label>
+      <input id="msg" placeholder="답장하기 · 비밀번호는 숫자만 보내면 대신 눌러봐요">
+      <button id="sendBtn">전송</button>
+    </form>
+  </main>
+  <aside class="info" aria-label="대화방 정보">
+    <section><h2>남은 배터리 <span id="batTxt"></span></h2><div class="bar"><i id="batBar"></i></div><small>메시지를 보낼 때마다 1%씩 줄어요. 0%가 되면 연락이 끊겨요.</small></section>
+    <section><h2>지금 같이 하는 중 <span id="liveN" style="font-weight:400;color:var(--sub)"></span></h2><div id="liveSide"></div></section>
+    <section><h2>고정된 단서</h2><div id="pins"></div></section>
+    <section><h2>사진 · 파일 <span id="phCnt" style="font-weight:400;color:var(--sub)"></span></h2><div class="thumbs" id="thumbs"></div></section>
+    <section style="margin-top:auto"><button class="hintBtn" id="hintBtn"></button><small style="text-align:center">Esc · 업무 화면으로 전환</small></section>
+  </aside>
+</div>
+
+<style>
+  .ov{position:fixed;inset:0;background:rgba(10,12,15,.72);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+  .ov.on{display:flex}
+  .viewer{width:min(900px,100%);max-height:100%;background:#121417;color:#E6E9ED;border-radius:12px;display:flex;flex-direction:column;overflow:hidden}
+  .viewer header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #23272D;flex-wrap:wrap}
+  .viewer header small{display:block;color:#A3ABB5;font-size:12px}
+  .viewer header .tools{display:flex;gap:6px}
+  .viewer header button{min-height:40px;min-width:40px;padding:0 12px;border:1px solid #2E333A;border-radius:8px;background:transparent;color:#E6E9ED;font-size:13px}
+  .viewer .stage{background:#000;line-height:0;display:flex;justify-content:center}
+  .viewer .stage svg{width:100%;height:auto;max-height:62vh;transition:all .35s}
+  .viewer .cap{padding:12px 16px;font-size:14px;color:#C6CCD3;min-height:48px}
+  .card-ov{width:min(460px,100%);background:var(--panel);border-radius:14px;padding:26px;display:flex;flex-direction:column;gap:14px;text-align:center}
+  .card-ov h2{margin:0;font-size:26px}
+  .card-ov .big{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .card-ov .big div{background:var(--chat);border-radius:10px;padding:12px}
+  .card-ov .big b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+  .card-ov .big span{font-size:12px;color:var(--sub)}
+  .card-ov .row{display:flex;gap:8px}.card-ov .row .btn{flex:1}
+  #boss{position:fixed;inset:0;z-index:40;display:none;background:#fff;color:#1E2329;grid-template-columns:240px 1fr;color-scheme:light}
+  #boss.on{display:grid}
+  #boss aside{background:#3F0E40;color:#E6D9E6;padding:16px;font-size:14px;display:flex;flex-direction:column;gap:6px}
+  #boss aside b{color:#fff;font-size:16px;margin-bottom:10px}
+  #boss main{padding:18px 24px;display:flex;flex-direction:column;gap:14px;overflow:auto}
+  #boss .bm b{font-size:14px}#boss .bm time{font-size:12px;color:#6B6F76;margin-left:6px}#boss .bm p{margin:2px 0 0;font-size:14px}
+  @media (max-width:700px){#boss{grid-template-columns:1fr}#boss aside{display:none}}
+</style>
+<div class="ov" id="viewOv" role="dialog" aria-modal="true" aria-label="사진 보기">
+  <div class="viewer">
+    <header><div><b id="vWho"></b><small id="vMeta"></small></div>
+      <div class="tools"><button id="vZoom">확대</button><button id="vPin">단서로 고정</button><button id="vClose" aria-label="닫기">×</button></div></header>
+    <div class="stage" id="vStage"></div>
+    <div class="cap" id="vCap"></div>
+  </div>
+</div>
+<div class="ov" id="endOv" role="dialog" aria-modal="true" aria-label="결과"><div class="card-ov" id="endCard"></div></div>
+<div id="boss" aria-hidden="true">
+  <aside><b>개발팀 워크스페이스</b><span># 공지</span><span style="color:#fff;font-weight:700"># 배포-일정</span><span># 코드리뷰</span><span># 잡담</span></aside>
+  <main>
+    <div class="bm"><b>오과장</b><time>14:02</time><p>금요일 배포 전에 스테이징 QA 한 번 더 돌릴게요</p></div>
+    <div class="bm"><b>김대리</b><time>14:05</time><p>로그인 API 응답 시간 개선 PR 올렸습니다. 리뷰 부탁드려요</p></div>
+    <div class="bm"><b>윤대리</b><time>14:11</time><p>회의록 공유 드립니다. 다음 주 월요일까지 의견 주세요</p></div>
+    <div class="bm"><b>오과장</b><time>14:20</time><p>확인했습니다. 체크리스트 업데이트해 둘게요</p></div>
+  </main>
+</div>
+
+<script>
+{
+/* ───────── 사진 (SVG) ───────── */
+/* 7세그먼트 숫자 */
+const SEG={0:'abcdef',1:'bc',2:'abged',3:'abgcd',4:'fgbc',5:'afgcd',6:'afgedc',7:'abc',8:'abcdefg',9:'abcdfg'};
+const seg=(d,x,y,c)=>{const p={a:[4,0,24,5],b:[27,4,5,25],c:[27,33,5,25],d:[4,57,24,5],e:[0,33,5,25],f:[0,4,5,25],g:[4,28.5,24,5]};
+  return Object.keys(p).map(k=>`<rect x="${x+p[k][0]}" y="${y+p[k][1]}" width="${p[k][2]}" height="${p[k][3]}" rx="2" fill="${c}" opacity="${SEG[d].includes(k)?1:.07}"/>`).join('');};
+/* 텃밭 작물 한 포기 */
+const CROP={
+ garlic:(x,y)=>`<g fill="none" stroke="#7DB36A" stroke-width="4" stroke-linecap="round"><path d="M${x} ${y}V${y-46}"/><path d="M${x} ${y-10}q-3 -18 -8 -26"/><path d="M${x} ${y-16}q3 -16 8 -24"/></g>`,
+ spinach:(x,y)=>`<g fill="#2F7D46"><ellipse cx="${x-7}" cy="${y-13}" rx="6" ry="13" transform="rotate(-28 ${x-7} ${y-13})"/><ellipse cx="${x+7}" cy="${y-13}" rx="6" ry="13" transform="rotate(28 ${x+7} ${y-13})"/><ellipse cx="${x}" cy="${y-18}" rx="6" ry="16" fill="#3F9A5A"/></g>`,
+ bomdong:(x,y)=>`<g><ellipse cx="${x}" cy="${y-11}" rx="23" ry="13" fill="#5E9E45"/><ellipse cx="${x}" cy="${y-14}" rx="16" ry="10" fill="#93C763"/><ellipse cx="${x}" cy="${y-16}" rx="8" ry="6" fill="#E3E58A"/></g>`,
+ leek:(x,y)=>`<g stroke-linecap="round" fill="none"><path d="M${x} ${y}V${y-24}" stroke="#F1F3E4" stroke-width="7"/><path d="M${x} ${y-26}V${y-76}" stroke="#4FA06A" stroke-width="7"/></g>`};
+const PH={
+ lock:{title:'도어락',file:'IMG_2090.jpg',full:'0 0 380 280',zoom:'130 20 120 70',
+  svg:`<rect width="380" height="280" fill="#2A2F36"/><rect x="130" y="20" width="120" height="240" rx="10" fill="#111418" stroke="#4A525C" stroke-width="2"/>
+  <text x="190" y="40" text-anchor="middle" font-size="7" fill="#8A929C" font-family="monospace">DIGITAL LOCK · 4 DIGITS</text>
+  <rect x="146" y="48" width="88" height="28" rx="3" fill="#1F3B2A"/><text x="190" y="68" text-anchor="middle" font-size="16" fill="#7CF0A6" font-family="monospace">_ _ _ _</text>
+  <g fill="#3A424C">${[0,1,2].map(r=>[0,1,2].map(c=>`<rect x="${150+c*28}" y="${92+r*36}" width="22" height="28" rx="4"/>`).join('')).join('')}<rect x="178" y="200" width="22" height="28" rx="4"/></g>
+  <g fill="#C9D1D9" font-size="12" text-anchor="middle" font-family="sans-serif">${[1,2,3,4,5,6,7,8,9].map((n,i)=>`<text x="${161+(i%3)*28}" y="${111+Math.floor(i/3)*36}">${n}</text>`).join('')}<text x="189" y="219">0</text></g>`,
+  cap:['도어락. 숫자 4자리를 넣는 방식이다.','확대: 화면 위에 작게 「DIGITAL LOCK · 4 DIGITS」. 특별한 건 없다.'],pin:null},
+ shelf:{title:'바인더 선반',file:'IMG_2091.jpg',full:'0 0 760 520',zoom:'400 280 340 220',
+  svg:`<rect width="760" height="520" fill="#C9B79C"/><rect x="40" y="370" width="680" height="30" fill="#8A6E4B"/><rect x="40" y="400" width="680" height="10" fill="#6E563A"/>
+  ${[['#C8473A',110,140,'3','2024'],['#3567B0',232,166,'1','2025'],['#E3B23C',354,122,'7','2023'],['#3E8E5A',476,156,'4','2026']].map(b=>`<rect x="${b[1]}" y="${b[2]}" width="92" height="${370-b[2]}" fill="${b[0]}"/><rect x="${b[1]}" y="${b[2]}" width="92" height="14" fill="#000" opacity=".15"/><text x="${b[1]+46}" y="${b[2]+140}" text-anchor="middle" fill="#fff" font-size="54" font-weight="700" font-family="sans-serif">${b[3]}</text><text x="${b[1]+46}" y="${b[2]+40}" text-anchor="middle" fill="#fff" opacity=".85" font-size="9" font-family="sans-serif">${b[4]}</text>`).join('')}
+  <g transform="rotate(6 648 333)"><rect x="600" y="300" width="96" height="66" fill="#FFF3A8"/><text x="648" y="328" text-anchor="middle" font-family="Nanum Pen Script, cursive" font-size="20" fill="#5A4A00">오래된</text><text x="648" y="350" text-anchor="middle" font-family="Nanum Pen Script, cursive" font-size="20" fill="#5A4A00">것부터?</text></g>
+  <g transform="rotate(-2 525 440)"><rect x="420" y="418" width="210" height="44" fill="#F4EFE6"/><text x="525" y="447" text-anchor="middle" font-family="Nanum Pen Script, cursive" font-size="24" fill="#3A3A3A">정리 순서는 공지 참고!</text></g>`,
+  cap:['바인더 네 개. 빨강 3, 파랑 1, 노랑 7, 초록 4. 아래쪽에 뭔가 붙어 있다.','확대: 선반 아래 메모 「정리 순서는 공지 참고!」, 포스트잇 「오래된 것부터?」. 바인더 등에 작게 연도도 적혀 있다.'],
+  pin:'선반 메모: 「정리 순서는 공지 참고!」 · 바인더 등에 연도'},
+ exit:{title:'비상문 키패드',file:'IMG_2093.jpg',full:'0 0 380 280',zoom:'60 150 150 90',
+  svg:`<rect width="380" height="280" fill="#3B4A3F"/><rect x="0" y="0" width="380" height="280" fill="#000" opacity=".2"/><rect x="220" y="30" width="110" height="220" rx="8" fill="#14171B" stroke="#4A525C" stroke-width="2"/>
+  <rect x="234" y="48" width="82" height="24" rx="3" fill="#3A1F1F"/><text x="275" y="65" text-anchor="middle" font-size="14" fill="#FF8A80" font-family="monospace">LOCKED</text>
+  <g fill="#3A424C">${[0,1,2,3].map(r=>[0,1,2].map(c=>`<rect x="${238+c*26}" y="${88+r*36}" width="20" height="28" rx="4"/>`).join('')).join('')}</g>
+  <rect x="40" y="40" width="150" height="80" fill="#1F7A3F"/><text x="115" y="75" text-anchor="middle" fill="#fff" font-size="18" font-weight="700" font-family="sans-serif">비상구</text><text x="115" y="100" text-anchor="middle" fill="#fff" font-size="11" font-family="sans-serif">EXIT</text>
+  <g transform="rotate(-3 135 195)"><rect x="70" y="165" width="130" height="60" fill="#FFFFFF"/><text x="135" y="186" text-anchor="middle" fill="#B42318" font-size="7.5" font-weight="700" font-family="sans-serif">시설관리팀 안내</text><text x="135" y="200" text-anchor="middle" fill="#333" font-size="6.5" font-family="sans-serif">야간 자동 잠금 시</text><text x="135" y="212" text-anchor="middle" fill="#333" font-size="6.5" font-family="sans-serif">비밀번호 = 잠긴 시각 (HHMM)</text></g>`,
+  cap:['복도 비상문 키패드. 왼쪽 벽에 작은 안내 스티커가 붙어 있다.','확대: 「야간 자동 잠금 시 비밀번호 = 잠긴 시각 (HHMM)」'],
+  pin:'비상문 스티커: 비밀번호 = 잠긴 시각 (HHMM)'},
+ /* 보통 */
+ box:{title:'옥상 비품함',file:'IMG_3310.jpg',full:'0 0 380 280',zoom:'205 118 140 100',
+  svg:`<rect width="380" height="280" fill="#1B2433"/><rect y="236" width="380" height="44" fill="#39404B"/><rect x="50" y="48" width="280" height="190" rx="6" fill="#7B8794"/><rect x="50" y="48" width="280" height="26" rx="6" fill="#66717D"/><path d="M190 74V238" stroke="#525C67" stroke-width="3"/>
+  <text x="120" y="66" text-anchor="middle" font-size="12" font-weight="700" fill="#fff" font-family="sans-serif">옥상 비품함</text>
+  <path d="M176 138v-14a14 14 0 0 1 28 0v14" fill="none" stroke="#D5DAE0" stroke-width="5"/><rect x="166" y="136" width="48" height="40" rx="5" fill="#C9973A"/>${[0,1,2,3].map(i=>`<rect x="${170+i*10.5}" y="148" width="9" height="16" rx="1.5" fill="#1E2329"/><text x="${174.5+i*10.5}" y="160" text-anchor="middle" font-size="9" fill="#fff" font-family="monospace">0</text>`).join('')}
+  <path d="M212 142L232 150" stroke="#D5DAE0" stroke-width="1.5"/><g transform="rotate(4 280 170)"><rect x="221" y="140" width="112" height="56" rx="4" fill="#F4EFE6"/><text x="277" y="158" text-anchor="middle" font-family="Nanum Pen Script, cursive" font-size="11.5" fill="#333">번호 = 포기 수</text><text x="277" y="174" text-anchor="middle" font-family="Nanum Pen Script, cursive" font-size="11" fill="#333">물 주는 요일 순서대로</text><text x="277" y="189" text-anchor="middle" font-family="Nanum Pen Script, cursive" font-size="9.5" fill="#777">- 텃밭 모임 -</text></g>`,
+  cap:['옥상 비품함. 4자리 자물쇠에 종이 꼬리표가 달려 있다.','확대: 꼬리표 「번호 = 포기 수, 물 주는 요일 순서대로 - 텃밭 모임 -」'],
+  pin:'비품함 꼬리표: 번호 = 포기 수, 물 주는 요일 순서대로'},
+ garden:{title:'옥상 텃밭',file:'IMG_3311.jpg',full:'0 0 760 420',zoom:'255 278 250 138',
+  svg:`<rect width="760" height="420" fill="#1B2433"/><g fill="#141B27"><rect x="0" y="60" width="130" height="140"/><rect x="150" y="20" width="110" height="180"/><rect x="300" y="80" width="170" height="120"/><rect x="510" y="36" width="100" height="164"/><rect x="640" y="70" width="120" height="130"/></g><g fill="#E8C66A" opacity=".55"><rect x="24" y="84" width="12" height="10"/><rect x="176" y="50" width="12" height="10"/><rect x="220" y="92" width="12" height="10"/><rect x="420" y="100" width="12" height="10"/><rect x="540" y="70" width="12" height="10"/><rect x="690" y="96" width="12" height="10"/></g>
+  <rect y="200" width="760" height="220" fill="#414956"/><rect y="194" width="760" height="8" fill="#5A6472"/>
+  ${[['마늘','garlic',6],['시금치','spinach',5],['봄동','bomdong',3],['대파','leek',8]].map((c,i)=>{const x=22+i*182,w=170,st=w/c[2];return `<rect x="${x}" y="222" width="${w}" height="16" fill="#3B2A1C"/>${Array.from({length:c[2]},(_,j)=>CROP[c[1]](x+st*(j+.5),232)).join('')}<rect x="${x}" y="234" width="${w}" height="46" rx="3" fill="#8A6040"/><rect x="${x+45}" y="243" width="80" height="28" rx="3" fill="#F4EFE6"/><text x="${x+85}" y="263" text-anchor="middle" font-size="17" font-weight="700" fill="#333" font-family="sans-serif">${c[0]}</text>`}).join('')}
+  <g transform="rotate(-2 380 345)"><rect x="268" y="312" width="224" height="66" rx="3" fill="#FFF3A8"/><text x="380" y="338" text-anchor="middle" font-family="Nanum Pen Script, cursive" font-size="17" fill="#5A4A00">물은 월~목, 하루에 한 상자!</text><text x="380" y="362" text-anchor="middle" font-family="Nanum Pen Script, cursive" font-size="16" fill="#5A4A00">담당은 단톡에서 정했어요</text></g>`,
+  cap:['텃밭 상자 네 개. 마늘, 시금치, 봄동, 대파가 심겨 있다. 앞쪽 바닥에 메모가 있다.','확대: 「물은 월~목, 하루에 한 상자! 담당은 단톡에서 정했어요」'],
+  pin:'텃밭 메모: 물은 월~목, 하루에 한 상자 · 담당은 단톡에서'},
+ roof:{title:'옥상 문 키패드',file:'IMG_3314.jpg',full:'0 0 380 280',zoom:'28 60 170 125',
+  svg:`<rect width="380" height="280" fill="#2B3442"/><rect x="215" y="14" width="150" height="266" fill="#6C7681" stroke="#4B545E" stroke-width="4"/><circle cx="234" cy="158" r="8" fill="#C9D1D9"/><text x="290" y="56" text-anchor="middle" font-size="16" font-weight="700" fill="#fff" font-family="sans-serif">옥상 출입문</text>
+  <rect x="256" y="80" width="80" height="140" rx="7" fill="#14171B"/><rect x="264" y="90" width="64" height="20" rx="3" fill="#3A1F1F"/><text x="296" y="104" text-anchor="middle" font-size="11" fill="#FF8A80" font-family="monospace">LOCKED</text><g fill="#3A424C">${[0,1,2,3].map(r=>[0,1,2].map(c=>`<rect x="${266+c*21}" y="${118+r*24}" width="17" height="19" rx="3"/>`).join('')).join('')}</g>
+  <rect x="38" y="74" width="150" height="96" rx="4" fill="#fff"/><rect x="38" y="74" width="150" height="24" rx="4" fill="#B42318"/><text x="113" y="91" text-anchor="middle" font-size="12" font-weight="700" fill="#fff" font-family="sans-serif">비상 개방 안내</text><text x="113" y="120" text-anchor="middle" font-size="10" fill="#333" font-family="sans-serif">문이 안 열릴 때 번호는</text><text x="113" y="138" text-anchor="middle" font-size="11" font-weight="700" fill="#333" font-family="sans-serif">오늘 당직자 내선번호</text><text x="113" y="158" text-anchor="middle" font-size="8" fill="#777" font-family="sans-serif">시설관리팀</text>`,
+  cap:['옥상 출입문. 키패드 옆에 안내문이 붙어 있다.','확대: 「문이 안 열릴 때 번호는 오늘 당직자 내선번호 - 시설관리팀」'],
+  pin:'옥상 문 안내문: 번호 = 오늘 당직자 내선번호'},
+ glass:{title:'계단실 유리문',file:'IMG_3317.jpg',full:'0 0 380 280',zoom:'85 62 210 130',
+  svg:`<rect width="380" height="280" fill="#20262E"/><rect x="50" y="18" width="280" height="262" fill="#0E151B" stroke="#77828E" stroke-width="7"/><path d="M70 270L190 28M250 270L322 120" stroke="#fff" stroke-width="14" opacity=".04"/>
+  <g transform="translate(380 0) scale(-1 1)" opacity=".85"><rect x="100" y="70" width="180" height="112" rx="6" fill="#07210F" stroke="#3B5A48" stroke-width="3"/><text x="190" y="90" text-anchor="middle" font-size="12" fill="#7CF0A6" font-family="sans-serif">야간 안내 화면</text>${[1,5,2,8].map((d,i)=>seg(d,115+i*40,100,'#7CF0A6')).join('')}<text x="112" y="177" font-size="8" fill="#7CF0A6" font-family="sans-serif">보안실</text></g>
+  <rect x="118" y="206" width="144" height="40" rx="3" fill="#F4F6F8"/><text x="190" y="223" text-anchor="middle" font-size="10" font-weight="700" fill="#333" font-family="sans-serif">8층 계단실 문</text><text x="190" y="238" text-anchor="middle" font-size="9" fill="#333" font-family="sans-serif">번호 계산은 보안실 공지 참고</text><rect x="338" y="120" width="30" height="50" rx="4" fill="#14171B" stroke="#4A525C"/><g fill="#5A646F">${[0,1,2,3].map(r=>[0,1,2].map(c=>`<rect x="${343+c*7}" y="${128+r*9}" width="5" height="6" rx="1"/>`).join('')).join('')}</g>`,
+  cap:['8층 계단실 유리문. 유리에 초록색 화면이 비친다. 아래 스티커에는 「번호 계산은 보안실 공지 참고」.','확대: 유리에 비친 화면. 네 자리 숫자가 보이는데, 같이 비친 글씨가 어딘가 이상하다.'],
+  pin:'계단실 문: 유리에 비친 화면 숫자 · 계산은 보안실 공지'},
+};
+
+/* ───────── 시나리오 데이터 ───────── */
+const SCEN={
+ easy:{
+  label:'쉬움',npc:{name:'강사원',team:'개발팀',where:'서고',av:'강',bg:'#F0B35B',fg:'#4A2E00',status:'야근 중… 서고 정리'},
+  battery:100,msgCost:1,hintCost:5,wrongCost:0,hintLimit:Infinity,start:'21:42',
+  preview:'선배님 혹시 아직 회사세요…? 저 서고에 갇혔어요 ㅠㅠ',
+  rooms:[
+   {id:'notice',name:'총무팀 공지',av:'총',bg:'#8FB3E0',fg:'#0E2C52',unread:1,group:true,msgs:[
+     {from:'한사원',time:'12/02 10:14',t:'[안내] 12월 비품 신청은 12/10(수)까지 총무팀으로 보내 주세요.'},
+     {from:'한사원',time:'12/05 17:40',t:'[필독] 서고 바인더 정리 규칙 안내\n1. 바인더는 등에 적힌 연도가 오래된 것부터 왼쪽 → 오른쪽 순서로 꽂아 주세요.\n2. 색깔은 부서 구분용입니다. 순서와는 상관없어요.\n3. 퇴근 전 서고 문이 닫혔는지 꼭 확인해 주세요.'}]},
+   {id:'plan',name:'기획팀 단톡',av:'기',bg:'#A9D8B8',fg:'#12432A',group:true,msgs:[
+     {from:'임차장',time:'18:02',t:'오늘 서고 정리 누가 하기로 했죠?'},{from:'강사원',time:'18:03',t:'제가 할게요! 퇴근 전에 끝내 놓겠습니다'},
+     {from:'이주임',time:'18:05',t:'바인더 순서 막 섞여 있던데 화이팅 ㅋㅋ'},{from:'임차장',time:'18:40',t:'수고 많아요. 다들 오늘 일찍 들어가요~'}]},
+   {id:'bot',name:'출입관리 봇',av:'봇',bg:'#D3D8DE',fg:'#2E3740',group:false,msgs:[
+     {from:'출입관리 봇',time:'21:05',t:'[자동] 1층 정문 잠금'},{from:'출입관리 봇',time:'21:12',t:'[자동] 3층 회의실A 잠금'},
+     {from:'출입관리 봇',time:'21:30',t:'[자동] 4층 서고 도어락 잠금'},{from:'출입관리 봇',time:'21:34',t:'[자동] 4층 서고 복도 비상문 잠금'},
+     {from:'출입관리 봇',time:'21:40',t:'[자동] 지하 주차장 차단기 잠금'}]},
+   {id:'fac',name:'시설관리팀',av:'시',bg:'#E7C3D6',fg:'#5A1E3E',group:true,msgs:[
+     {from:'정부장',time:'12/01 09:00',t:'[점검] 이번 주부터 21시 이후 서고·비상문 도어락이 자동으로 잠깁니다.'},
+     {from:'정부장',time:'12/01 09:02',t:'자동 잠금된 문의 임시 비밀번호는 각 문 옆 안내 스티커를 확인해 주세요.'}]},
+  ],
+  intro:[{t:'선배님 혹시 아직 회사세요…? 저 서고에 갇혔어요 ㅠㅠ'},{t:'문이 자동으로 잠겼는데 도어락이 4자리 비밀번호래요'},{photo:'lock'},
+    {t:'옆에 힌트 버튼이 있길래 눌러 보니까 「보관함 색깔 순서」래요'},{t:'선반 사진도 보낼게요!'},{photo:'shelf'},{sys:'강사원님의 휴대폰 배터리가 얼마 남지 않았습니다'}],
+  stages:[
+   {pin:'도어락: 4자리 · 힌트 「보관함 색깔 순서」',answer:'7314',
+    near:{'3174':'그건 지금 꽂혀 있는 순서 그대로 누른 건데… 삐- 틀렸대요 ㅠ','4713':'거꾸로 해 봤는데 안 돼요… 순서 기준이 따로 있는 것 같아요'},
+    wrong:['삐- 틀렸대요 ㅠㅠ','안 열려요… 다른 순서일까요?','삐삐삐… 이것도 아니래요'],
+    hints:['바인더에 숫자 말고 다른 것도 적혀 있대요. 선반 사진을 크게 봐 주세요!','총무팀 공지방에 서고 정리 규칙이 있었던 것 같아요','연도가 오래된 것부터: 2023(노랑) → 2024(빨강) → 2025(파랑) → 2026(초록)'],
+    success:[{t:'띠리릭…!!! 열렸어요!!!'},{t:'아 근데…'},{t:'복도로 나왔더니 비상문도 잠겨 있어요 ㅠㅠㅠ'},{photo:'exit'},{t:'이것도 4자리예요. 옆에 스티커 같은 게 붙어 있어요'}]},
+   {pin:'비상문: 4자리 · 옆에 안내 스티커',answer:'2134',
+    near:{'2130':'그건 서고 도어락이 잠긴 시각 아니에요? 여긴 복도 비상문이라…','2131':'21:31…? 그 시각엔 아무 문도 안 잠긴 것 같은데요','2105':'그건 1층 정문 같아요','2140':'그건 주차장 차단기 아닐까요…?'},
+    wrong:['삐- 아니래요 ㅠ','LOCKED 그대로예요…','안 돼요… 시간이 뭐였지'],
+    hints:['비상문 사진의 스티커를 확대해 보세요','출입관리 봇 대화방에 문이 잠긴 시각이 다 기록돼 있어요','「4층 서고 복도 비상문」은 21:34에 잠겼어요 → 2134'],
+    success:[{t:'철컥!! 열렸어요!!!!!'},{t:'선배님 진짜 진짜 감사해요… 집에 갈 수 있어요 ㅠㅠㅠ'}]},
+  ],
+  hidden:[{t:'선배님 덕분에 배터리도 남았네요 ㅎㅎ 내일 아침 커피는 제가 쏠게요!'},{sys:'강사원님이 아메리카노 기프티콘을 보냈습니다',ok:1}],
+  chatter:[[/공지/,'공지방이요? 저 여기 와이파이가 안 잡혀서 못 열어요 ㅠ 선배님이 봐 주세요!'],[/사진|확대/,'위에 보낸 사진 눌러서 크게 보시면 돼요!'],[/괜찮|무서|울지/,'안 괜찮아요ㅠㅠ 여기 불도 반쯤 꺼졌어요'],[/힌트/,'오른쪽에 힌트 버튼 있지 않아요? 저는 여기서 볼 수 있는 게 없어서…'],[/연도|오래/,'아 바인더 등에 연도 적혀 있긴 해요! 근데 그게 순서랑 상관있나…?'],[/어디|위치/,'4층 서고요! 복도 끝 방이요'],[/전화|통화/,'전화는 신호가 안 잡혀요 ㅠ 메신저만 겨우 돼요']],
+  idle:['음… 그건 잘 모르겠어요 ㅠ','비밀번호는 숫자 4자리만 보내 주시면 제가 눌러볼게요!','선배님 뭐라도 찾으셨어요…?'],
+ },
+ normal:{
+  label:'보통',open:true,time:'20분',day:'오늘 · 12월 11일 목요일',
+  npc:{name:'윤대리',team:'인사팀',where:'옥상',av:'윤',bg:'#8FB3E0',fg:'#0E2C52',status:'바람 쐬는 중'},
+  battery:60,msgCost:1,hintCost:10,wrongCost:5,hintLimit:2,hiddenAt:40,start:'22:17',
+  preview:'옥상 문이 바람에 닫혔는데… 밖에서는 안 열려요. 추워요',
+  low20:'저 배터리 20%요. 추우니까 더 빨리 닳네요',
+  failText:'윤대리님의 휴대폰이 꺼졌어요. 다행히 순찰 돌던 경비 아저씨가 발견했대요. 내일은 감기로 연차라고…',
+  rooms:[
+   {id:'garden',name:'옥상 텃밭 모임',av:'텃',bg:'#A9D8B8',fg:'#12432A',unread:1,group:true,msgs:[
+     {from:'이주임',time:'12/01 12:20',t:'겨울 작물 다 심었습니다! 물은 월~목, 하루에 한 상자씩만 줘요. 많이 주면 얼어요'},
+     {from:'임차장',time:'12/01 12:24',t:'한 주의 시작은 봄동이죠. 봄동은 제가 맡을게요'},
+     {from:'한사원',time:'12/01 12:26',t:'마늘은 시금치 물 준 바로 다음 날이 좋대요'},
+     {from:'김대리',time:'12/01 12:31',t:'그럼 대파는 봄동 바로 다음 날 제가 줄게요'},
+     {from:'이주임',time:'12/01 12:33',t:'딱 나눠졌네요 ㅋㅋ 비품함 번호도 이걸로 바꿔 둘게요'}]},
+   {id:'duty',name:'시설관리팀',av:'시',bg:'#E7C3D6',fg:'#5A1E3E',group:true,msgs:[
+     {from:'정부장',time:'12/05 16:00',t:'[당직] 12월 당직 순번 안내\n임차장 → 이주임 → 정부장 → 한사원 → 오과장\n12/08(월) 임차장부터 평일 하루에 한 명씩 돌아갑니다.'},
+     {from:'정부장',time:'12/05 16:02',t:'당직 날에 연차나 반차를 쓰면 바로 다음 순번이 대신 섭니다.'}]},
+   {id:'leave',name:'근태 알림 봇',av:'봇',bg:'#D3D8DE',fg:'#2E3740',group:false,msgs:[
+     {from:'근태 알림 봇',time:'12/10 09:00',t:'[자동] 12/10(수) 임차장 · 연차'},
+     {from:'근태 알림 봇',time:'09:00',t:'[자동] 12/11(목) 김대리 · 외근 후 바로 퇴근'},
+     {from:'근태 알림 봇',time:'09:00',t:'[자동] 12/11(목) 한사원 · 오후 반차'},
+     {from:'근태 알림 봇',time:'17:30',t:'[자동] 12/12(금) 이주임 · 연차 (예정)'}]},
+   {id:'tel',name:'총무팀 공지',av:'총',bg:'#F0D9A8',fg:'#4A3500',group:true,msgs:[
+     {from:'한사원',time:'12/03 11:10',t:'[안내] 내선번호가 바뀌었습니다.\n윤대리 1609\n임차장 2108\n이주임 2115\n한사원 3306\n정부장 4402\n오과장 5127\n김대리 5131'}]},
+   {id:'sec',name:'보안실 공지',av:'보',bg:'#C9C2EA',fg:'#2C2160',group:true,msgs:[
+     {from:'보안실',time:'12/01 08:30',t:'[변경] 계단실 문 번호 계산법\n안내 화면 숫자 + 오늘 날짜(월일 4자리)\n예) 화면이 1000이고 12월 5일이면 1000 + 1205 = 2205'},
+     {from:'보안실',time:'12/08 08:30',t:'안내 화면 숫자는 매일 바뀝니다. 꼭 당일 화면을 확인해 주세요.'}]},
+  ],
+  intro:[{t:'혹시 아직 안 주무세요? 저 옥상인데요'},{t:'문이 바람에 닫혔는데… 밖에서는 안 열려요. 추워요'},
+    {t:'옆에 비품함이 있어서 뭐라도 꺼내 보려는데 자물쇠가 걸려 있네요'},{photo:'box'},{t:'앞에 텃밭도 있어요. 이것도 상관있으려나'},{photo:'garden'},{sys:'윤대리님의 휴대폰 배터리가 60% 남았습니다'}],
+  stages:[
+   {pin:'비품함: 4자리 자물쇠 · 꼬리표가 달려 있음',answer:'3856',
+    near:{'6538':'사진에 놓인 순서 그대로네요. 안 열려요. 순서가 따로 있나 봐요','3865':'어, 거의 맞은 느낌인데… 뒤쪽 두 개가 반대 아닐까요?','8356':'앞쪽 두 개 순서가 이상한가 봐요. 안 열려요'},
+    wrong:['안 열려요… 손 시려요','이것도 아니네요','꿈쩍도 안 해요. 다시 세어 봐 주세요'],
+    hints:['옥상 텃밭 모임 단톡에 누가 언제 물 주는지 나와요. 월~목 순서로 줄 세워 보세요','봄동 → 대파 → 시금치 → 마늘 순서예요. 이제 사진에서 포기 수만 세면 돼요','봄동 3, 대파 8, 시금치 5, 마늘 6 → 3856'],
+    success:[{t:'열렸어요! 담요랑 손전등 있네요. 살았다'},{t:'손전등으로 비춰 보니까 문 옆에 안내문이 있었어요'},{photo:'roof'},{t:'여기도 4자리예요. 오늘 당직이 누구죠?'}]},
+   {pin:'옥상 문: 4자리 · 옆에 안내문',answer:'5127',
+    near:{'3306':'한사원님 번호죠? 안 돼요. 오늘 오후에 안 보이시던데…','4402':'정부장님은 어제 당직 아니었어요?','2108':'임차장님은 월요일에 서셨던 것 같은데요','2115':'이주임님은 화요일에 서셨던 것 같은데요','5131':'김대리님은 당직 순번에 없지 않아요?','1609':'그건 제 번호예요… 저는 당직 아니에요'},
+    wrong:['LOCKED 그대로예요','안 돼요. 누구 번호예요, 그거?','삐- 아니래요. 바람 너무 불어요'],
+    hints:['시설관리팀 방에 당직 순번이 있어요. 12/08(월)부터 세고, 오늘 쉬는 사람이 있는지 근태 알림 봇도 보세요','오늘 순번은 한사원인데 오후 반차예요. 다음 순번 오과장이 대신 서요. 내선번호는 총무팀 공지에 있어요','오과장 내선번호 → 5127'],
+    success:[{t:'열렸다!! 안은 따뜻하네요'},{t:'계단으로 8층까지 내려왔는데… 유리문이 또 잠겨 있어요'},{t:'안내 화면이 제 등 뒤 높은 데 있어서 잘 안 보여요. 유리에 비친 거라도 찍어 볼게요'},{photo:'glass'}]},
+   {pin:'8층 계단실 문: 4자리 · 유리에 화면이 비침',answer:'2739',
+    near:{'8521':'보이는 숫자 그대로 눌러 봤는데 안 돼요. 이거 유리에 비친 건데 괜찮은 거예요?','1528':'화면 숫자만으로는 안 되나 봐요. 스티커에 계산하라고 돼 있어요','9732':'계산은 하신 것 같은데… 유리에 비친 숫자를 그대로 읽으신 거 아니에요?','1211':'그건 오늘 날짜잖아요. 그것만으로는 안 돼요'},
+    wrong:['안 열려요…','이것도 아니래요. 계산 다시 해 봐 주세요','삐- 거의 다 왔는데'],
+    hints:['유리에 비친 화면은 좌우가 뒤집혀 보여요. 계산법은 보안실 공지에 있어요','뒤집힌 화면을 바로 읽으면 1528이에요. 여기에 오늘 날짜 1211을 더하세요','1528 + 1211 = 2739'],
+    success:[{t:'열렸어요!!!'},{t:'이제 엘리베이터 탔어요. 진짜 고마워요. 담요는 내일 갖다 놓을게요'}]},
+  ],
+  hidden:[{t:'아 그리고 텃밭 봄동 다 크면 제일 먼저 드릴게요. 비밀이에요'},{sys:'윤대리님이 봄동 한 포기를 예약해 두었습니다',ok:1}],
+  chatter:[[/사진|확대/,'보낸 사진 눌러서 확대해 보세요. 손이 떨려서 좀 흔들렸어요'],[/당직/,'당직표는 시설관리팀 방에 있을걸요? 저는 데이터가 느려서 다른 방이 안 열려요'],[/텃밭|봄동|대파|마늘|시금치/,'텃밭은 모임 사람들이 돌아가면서 물 줘요. 저는 회원이 아니라 잘 몰라요'],[/거울|반대|뒤집|비친|반사/,'네, 유리에 비친 걸 찍은 거예요'],[/날짜|며칠|요일/,'오늘 12월 11일 목요일이에요'],[/괜찮|춥|추워|추우|감기/,'안 괜찮아요. 코가 안 느껴져요'],[/힌트/,'힌트 버튼 있지 않아요? 두 번밖에 못 쓴대요'],[/공지|단톡|대화방/,'저는 데이터가 느려서 다른 방이 안 열려요. 대신 봐 주세요'],[/어디|위치/,'본관 옥상이요. 텃밭 있는 데'],[/전화|통화|119|경비/,'경비실에 걸어 봤는데 순찰 중인지 안 받아요'],[/왜/,'잠깐 바람 쐬러 나왔다가 이렇게 됐어요…']],
+  idle:['음, 그건 잘 모르겠어요','번호 4자리 알려 주시면 바로 눌러 볼게요','뭐 좀 찾으셨어요? 손이 얼어서 길게 못 써요'],
+ },
+ hard:{label:'어려움',npc:{name:'서주임',team:'총무팀',where:'지하 주차장 B3',av:'서',bg:'#3A424C',fg:'#E6E9ED'},battery:30,hintCost:0,wrongCost:10,hintLimit:0,preview:'wjdwjs ehoTdjdy… zlqhemrk dltkdgody',puzzles:4,time:'30분+',ready:false},
+};
+
+/* ───────── 기록 ───────── */
+let REC={};try{REC=JSON.parse(localStorage.getItem('msgEscape')||'{}')}catch(e){REC={}}
+REC.best=REC.best||{};REC.cleared=REC.cleared||{};
+const saveRec=()=>{try{localStorage.setItem('msgEscape',JSON.stringify(REC))}catch(e){}};
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const mmss=ms=>{const s=Math.max(0,Math.round(ms/1000));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+const photoSvg=(k,vb)=>`<svg viewBox="${vb||PH[k].full}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(PH[k].title)} 사진">${PH[k].svg}</svg>`;
+
+/* ───────── 시작 화면 ───────── */
+function renderStart(){
+  const order=['easy','normal','hard'];
+  const card=k=>{
+    const s=SCEN[k],i=order.indexOf(k),unlocked=i===0||s.open||REC.cleared[order[i-1]];
+    const dark=k==='hard';const tagC={easy:['#E3F4EA','#17603A'],normal:['#FFF1D6','#7A4A00'],hard:['#4A1D1A','#FFB4A8']}[k];
+    const batC={easy:'#2E9E5E',normal:'#E0A03A',hard:'#E5484D'}[k];
+    const puzzles=s.stages?s.stages.length:s.puzzles,time=s.time||'10분';
+    const hint=s.hintLimit===Infinity?`무제한 (배터리 -${s.hintCost}%)`:s.hintLimit?`${s.hintLimit}회 (배터리 -${s.hintCost}%)`:'없음';
+    const best=REC.best[k];
+    let note=best?`최고 기록 · ${mmss(best.time)} · 배터리 ${best.battery}% 남김`:'아직 기록 없음';
+    let btn=`<button class="btn${unlocked&&s.stages?' pri':''}" data-go="${k}"${unlocked&&s.stages?'':' disabled'}>`;
+    if(!unlocked){note=`${SCEN[order[i-1]].label}을 깨면 열려요`;btn+='잠김</button>';}
+    else if(!s.stages){note='시나리오 준비 중이에요';btn+='곧 열려요</button>';}
+    else{const sv=loadSave(k);if(sv){note=`진행 중 · 경과 ${mmss(sv.elapsed)} · 배터리 ${sv.battery}% · ${sv.stage+1}단계`;btn=`<div class="cardbtns"><button class="btn pri" data-go="${k}">이어하기</button><button class="btn sm" data-new="${k}">처음부터</button></div>`;}else btn+='답장하기</button>';}
+    return `<article class="card${dark?' dark':''}${unlocked?'':' locked'}">
+      <div class="who"><span class="av" style="background:${s.npc.bg};color:${s.npc.fg}">${s.npc.av}</span><div><b>${esc(s.npc.name)}</b><small>${esc(s.npc.team)} · ${esc(s.npc.where)}</small></div><span class="tag" style="background:${tagC[0]};color:${tagC[1]}">${s.label}</span></div>
+      <div class="preview">${esc(s.preview)}</div>
+      <dl class="spec"><dt>퍼즐</dt><dd>${puzzles}단계</dd><dt>배터리</dt><dd class="meter"><span><i style="width:${s.battery}%;background:${batC}"></i></span>${s.battery}%</dd>
+      <dt>힌트</dt><dd>${hint}</dd><dt>오답</dt><dd>${s.wrongCost?`배터리 -${s.wrongCost}%`:'페널티 없음'}</dd><dt>예상 시간</dt><dd>${time}</dd></dl>
+      <div class="rec">${note}</div>${btn}</article>`;
+  };
+  $('start').innerHTML=`<div class="wrap"><header class="st-head"><div><span style="font-size:14px;color:var(--sub)">사내톡 · 퇴근 후</span><h1>새 메시지 3건</h1><p>누군가 회사에 갇혔어요. 누구의 메시지에 답장할까요?</p></div><span class="foot">Esc · 업무 화면으로 전환</span></header>
+    <div class="namebar"><label for="nameIn">내 이름</label><input id="nameIn" maxlength="12" placeholder="친구들한테 보일 이름" value="${esc(NAME)}"><span class="muted" id="liveStat"></span></div>
+    <div class="cards">${order.map(card).join('')}</div>
+    <div class="social">
+      <section class="box" aria-live="polite"><h2>지금 탈출 중 <span id="liveN2" class="muted"></span></h2><div id="liveStart"></div></section>
+      <section class="box"><h2>방명록</h2>
+        <form class="gbf" id="gbForm"><label class="sr" for="gbIn">방명록 한마디</label><input id="gbIn" maxlength="100" placeholder="한마디 남기기 (100자)"><button id="gbBtn">남기기</button></form>
+        <div class="muted" id="gbMsg"></div><div class="gbList" id="gbList"></div></section>
+    </div>
+    <p class="foot">배터리가 곧 제한 시간이에요. 메시지를 보낼 때마다 조금씩 줄고, 0%가 되면 연락이 끊겨요. 비밀번호는 숫자만 보내면 상대가 대신 눌러 봐요.</p></div>`;
+  $('nameIn').addEventListener('input',e=>setName(e.target.value));
+  $('gbForm').addEventListener('submit',e=>{e.preventDefault();postGuestbook($('gbIn').value,null,$('gbMsg'),()=>{$('gbIn').value='';});});
+  renderLiveStat();renderPresence();renderGuestbook();
+}
+$('start').addEventListener('click',e=>{const n=e.target.closest('[data-new]');if(n){clearSave(n.dataset.new);startGame(n.dataset.new,true);return;}const b=e.target.closest('[data-go]');if(b&&!b.disabled)startGame(b.dataset.go);});
+
+/* ───────── 게임 상태 ───────── */
+let G=null,qTimer=null,clockTimer=null;
+function startGame(k,fresh){
+  const s=SCEN[k];
+  const sv=!fresh&&loadSave(k);if(sv)return resume(sv);
+  clearSave(k);
+  G={k,s,room:'npc',battery:s.battery,stage:0,log:{npc:[]},pins:[],photos:[],unread:{},hintIdx:[],hintsUsed:0,wrongN:0,idleN:0,ended:false,t0:Date.now(),queue:[],typing:false,clock:s.start};
+  s.rooms.forEach(r=>{G.log[r.id]=r.msgs.map(m=>({...m,who:'other'}));if(r.unread)G.unread[r.id]=r.unread;});
+  $('start').style.display='none';$('game').classList.add('on');
+  G.log.npc.push({day:s.day||'오늘'});
+  openRoom('npc');
+  say(s.intro,true);
+  clearInterval(clockTimer);clockTimer=setInterval(tickClock,1000);tickClock();addPin(s.stages[0].pin);updateSide();presenceUpdate(true);
+  setTimeout(()=>$('msg').focus(),50);
+}
+function resume(sv){
+  const s=SCEN[sv.k];
+  G={k:sv.k,s,room:sv.room,battery:sv.battery,stage:sv.stage,log:sv.log,pins:sv.pins,photos:sv.photos,unread:sv.unread,hintIdx:sv.hintIdx,hintsUsed:sv.hintsUsed,wrongN:sv.wrongN,idleN:sv.idleN,ended:false,t0:Date.now()-sv.elapsed,queue:sv.queue||[],typing:false,clock:s.start,w20:sv.w20,w10:sv.w10};
+  $('start').style.display='none';$('game').classList.add('on');
+  G.log.npc.push({sys:'이어서 진행합니다',ok:1});
+  openRoom(G.room);updateSide();presenceUpdate(true);
+  clearInterval(clockTimer);clockTimer=setInterval(tickClock,1000);tickClock();
+  const lastMe=[...G.log.npc].reverse().find(m=>m.t||m.photo);
+  if(lastMe&&lastMe.who==='me'&&!lastMe.read){markRead();reply(lastMe.t);}
+  else if(G.queue.length)next();
+  setTimeout(()=>$('msg').focus(),50);
+}
+/* ───────── 이어하기 저장 ───────── */
+/* 난이도마다 따로 저장 (쉬움은 예전 키 그대로) */
+const saveKey=k=>k==='easy'?'msgEscapeSave':'msgEscapeSave_'+k;
+function saveGame(){
+  if(!G||G.ended)return;
+  const q=(G.cur?[G.cur]:[]).concat(G.queue).map(x=>({t:x.t,photo:x.photo,sys:x.sys,ok:x.ok,raw:x.raw}));
+  const d={k:G.k,room:G.room,battery:G.battery,stage:G.stage,log:G.log,pins:G.pins,photos:G.photos,unread:G.unread,hintIdx:G.hintIdx,hintsUsed:G.hintsUsed,wrongN:G.wrongN,idleN:G.idleN,elapsed:Date.now()-G.t0,queue:q,w20:G.w20,w10:G.w10};
+  try{localStorage.setItem(saveKey(G.k),JSON.stringify(d))}catch(e){}
+}
+function loadSave(k){try{const d=JSON.parse(localStorage.getItem(saveKey(k))||'null');return d&&d.k===k&&SCEN[d.k].stages?d:null}catch(e){return null}}
+function clearSave(k){try{localStorage.removeItem(saveKey(k))}catch(e){}}
+addEventListener('beforeunload',saveGame);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveGame();});
+function tickClock(){if(!G)return;$('clock').textContent=G.ended?'':'경과 '+mmss(Date.now()-G.t0);}
+function now(){const[h,m]=G.clock.split(':').map(Number);const add=Math.floor((Date.now()-G.t0)/60000);const t=h*60+m+add;return String(Math.floor(t/60)%24).padStart(2,'0')+':'+String(t%60).padStart(2,'0');}
+
+/* ───────── 화면 그리기 ───────── */
+function roomMeta(id){const s=G.s;if(id==='npc')return{name:s.npc.name,av:s.npc.av,bg:s.npc.bg,fg:s.npc.fg,sub:`${s.npc.team} · 상태메시지 "${s.npc.status||''}"`};const r=s.rooms.find(x=>x.id===id);return{name:r.name,av:r.av,bg:r.bg,fg:r.fg,sub:r.group?'단체 대화방':'알림 전용',group:r.group};}
+function lastText(id){const l=G.log[id].filter(m=>m.t||m.photo);const m=l[l.length-1];if(!m)return'';return m.photo?'사진':m.t.split('\n')[0];}
+function renderRooms(){
+  const ids=['npc',...G.s.rooms.map(r=>r.id)];
+  $('rooms').innerHTML=ids.map(id=>{const m=roomMeta(id),u=G.unread[id];
+    return `<button class="room${G.room===id?' on':''}" data-room="${id}" aria-current="${G.room===id}"><span class="av" style="background:${m.bg};color:${m.fg}">${m.av}</span><span class="t"><b>${esc(m.name)}</b><span>${esc(lastText(id))}</span></span>${u?`<span class="badge" aria-label="안 읽은 메시지 ${u}개">${u}</span>`:''}</button>`;}).join('');
+}
+$('rooms').addEventListener('click',e=>{const b=e.target.closest('[data-room]');if(b)openRoom(b.dataset.room);});
+function openRoom(id){
+  G.room=id;delete G.unread[id];const m=roomMeta(id);
+  $('rTitle').textContent=m.name;$('rSub').textContent=m.sub;
+  const isNpc=id==='npc';$('msg').disabled=!isNpc||G.ended;$('sendBtn').disabled=!isNpc||G.ended;
+  $('msg').placeholder=isNpc?(G.ended?'대화가 끝났어요':'답장하기 · 비밀번호는 숫자만 보내면 대신 눌러봐요'):'이 대화방에는 보낼 수 없어요';
+  renderRooms();renderLog();showTyping();
+}
+function msgHtml(m){
+  if(m.day)return `<div class="day">${esc(m.day)}</div>`;
+  if(m.sys)return `<div class="sys${m.ok?' ok':''}">${esc(m.sys)}</div>`;
+  const me=m.who==='me',grp=roomMeta(G.room).group;
+  const body=m.photo?`<button class="photo" data-ph="${m.photo}" aria-label="사진 크게 보기: ${esc(PH[m.photo].title)}">${photoSvg(m.photo)}</button>`:`<span class="bub">${esc(m.t)}</span>`;
+  const nm=!me&&grp&&m.from?`<span class="nm">${esc(m.from)}</span>`:'';
+  return `<div class="m${me?' me':''}"><span class="col">${nm}${body}</span><time>${me&&!m.read?'<span class="rd" aria-label="안 읽음">1</span>':''}${esc(m.time||'')}</time></div>`;
+}
+function renderLog(){const l=$('log');l.innerHTML=G.log[G.room].map(msgHtml).join('');l.scrollTop=l.scrollHeight;}
+function push(id,m){
+  G.log[id].push(m);
+  if(G.room===id){const l=$('log');l.insertAdjacentHTML('beforeend',msgHtml(m));l.scrollTop=l.scrollHeight;}
+  else if(m.t||m.photo){G.unread[id]=(G.unread[id]||0)+1;}
+  renderRooms();saveGame();
+}
+function showTyping(){$('typing').textContent=G&&G.typing&&G.room==='npc'?`${G.s.npc.name}님이 입력 중…`:'';}
+function updateSide(){
+  const b=Math.max(0,G.battery),col=b>50?'#2E9E5E':b>20?'#E0A03A':'#D93A2B';
+  $('batBar').style.width=b+'%';$('batBar').style.background=col;$('batTxt').textContent=b+'%';
+  $('hdBat').textContent='배터리 '+b+'%';
+  $('pins').innerHTML=G.pins.map(p=>`<div class="pin">${esc(p)}</div>`).join('')+(G.pins.length<4?'<div class="pin empty">??? 아직 못 찾음</div>':'');
+  $('thumbs').innerHTML=G.photos.map(k=>`<button data-ph="${k}" aria-label="${esc(PH[k].title)} 사진">${photoSvg(k)}</button>`).join('')+'<span></span>'.repeat(Math.max(0,3-G.photos.length));
+  $('phCnt').textContent=G.photos.length;
+  const s=G.s,left=s.hintLimit===Infinity?'':` · 남은 ${s.hintLimit-G.hintsUsed}회`;
+  $('hintBtn').textContent=s.hintLimit===0?'힌트 없음':`힌트 보기 (배터리 -${s.hintCost}%${left})`;
+  $('hintBtn').disabled=$('hintM').disabled=G.ended||s.hintLimit===0||G.hintsUsed>=s.hintLimit;
+  $('hintM').textContent=s.hintLimit===0?'힌트 없음':`힌트 -${s.hintCost}%`;
+  saveGame();presenceUpdate();
+}
+function addPin(p){if(p&&!G.pins.includes(p)){G.pins.push(p);updateSide();}}
+
+/* ───────── NPC 말하기 (큐) ───────── */
+const RM=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)||!!window.__fast;
+function say(list,fast){
+  list.forEach(x=>G.queue.push(x));
+  if(!G.typing)next(fast);
+}
+function next(fast){
+  if(!G||!G.queue.length){if(G){G.typing=false;showTyping();}return;}
+  const x=G.queue.shift();G.cur=x;
+  if(x.sys){G.cur=null;push('npc',{sys:x.sys,ok:x.ok});setTimeout(()=>next(fast),250);return;}
+  G.typing=true;showTyping();
+  const len=x.t?x.t.length:20,d=Math.min(2200,(fast?300:550)+len*(fast?18:32));
+  qTimer=setTimeout(()=>{
+    if(!G)return;G.cur=null;
+    if(x.photo){push('npc',{photo:x.photo,who:'other',time:now()});if(!G.photos.includes(x.photo))G.photos.push(x.photo);updateSide();}
+    else push('npc',{t:x.raw?x.t:lowStyle(x.t),who:'other',time:now()});
+    if(x.after)x.after();
+    next(fast);
+  },RM?120:d);
+}
+
+/* ───────── 내가 보내기 ───────── */
+$('compose').addEventListener('submit',e=>{
+  e.preventDefault();if(!G||G.ended||G.room!=='npc')return;
+  const v=$('msg').value.trim();if(!v)return;$('msg').value='';
+  push('npc',{t:v,who:'me',time:now(),read:false});
+  G.battery-=G.s.msgCost;updateSide();
+  if(G.battery<=0)return fail();
+  checkBattery();respond(v);
+});
+/* 읽음 표시: 상대가 읽으면 1이 사라짐. 배터리가 적으면 늦게 읽음 */
+function respond(v){
+  const d=G.battery<=20?1500+Math.random()*900:450+Math.random()*600;
+  setTimeout(()=>{if(!G||G.ended)return;markRead();reply(v);},RM?60:d);
+}
+function markRead(){let ch=false;G.log.npc.forEach(m=>{if(m.who==='me'&&!m.read){m.read=true;ch=true;}});if(ch&&G.room==='npc')renderLog();saveGame();}
+/* 배터리 단계별 말투: 20% 이하면 짧아지고 오타, 10% 이하면 더 짧게 */
+function lowStyle(t){
+  const b=G.battery;if(b>20||!t)return t;
+  let s=t;const first=s.split(/(?<=[.!?…~])\s+|\n/)[0];
+  if(b<=10){s=first;if(s.length>16)s=s.slice(0,14)+'..';}
+  else if(s.length>30&&first.length<s.length)s=first;
+  s=s.replace(/님/g,'ㅁ').replace(/요(?=[\s!?.…~ㅠ]|$)/g,()=>Math.random()<.5?'여':'요');
+  if(Math.random()<.5)s=s.replace(/ /g,m=>Math.random()<.35?'':m);
+  if(b<=10&&Math.random()<.5)s=s.replace(/[.!?~]+$/,'')+'ㅠ';
+  return s;
+}
+function checkBattery(){
+  if(!G.w20&&G.battery<=20&&G.battery>10){G.w20=1;say([{t:G.s.low20||'선배님 배터리 20% 남았어요 빨리요'}]);}
+  if(!G.w10&&G.battery<=10){G.w10=1;G.w20=1;say([{sys:`${G.s.npc.name}님의 휴대폰 배터리가 10% 남았습니다`},{t:'화면도 어두워졌어요 곧 꺼질 것 같아요'}]);}
+}
+function reply(v){
+  const s=G.s,st=s.stages[G.stage];if(!st)return;
+  const digits=v.replace(/[\s\-.,]/g,'').match(/\d{4}/g);
+  const code=digits&&digits.length===1&&/^\D*\d{4}\D*$/.test(v.replace(/[\s\-.,]/g,''))?digits[0]:null;
+  if(code){
+    if(code===st.answer){G.queue.length=0;return clearStage();}
+    G.wrongN++;
+    if(s.wrongCost){G.battery-=s.wrongCost;updateSide();if(G.battery<=0)return fail();checkBattery();}
+    const line=st.near[code]||st.wrong[G.wrongN%st.wrong.length];
+    say([{t:`${code.split('').join(' ')} 눌러 볼게요…`},{t:line}]);
+    return;
+  }
+  if(/^\d+$/.test(v.replace(/\s/g,''))){say([{t:'숫자 4자리여야 한대요!'}]);return;}
+  for(const[re,ans]of s.chatter)if(re.test(v)){say([{t:ans}]);return;}
+  say([{t:s.idle[G.idleN++%s.idle.length]}]);
+}
+function clearStage(){
+  const s=G.s,st=s.stages[G.stage];
+  G.stage++;
+  if(G.stage>=s.stages.length){
+    const end=[...st.success];
+    const hidden=G.battery>=(s.hiddenAt||50);
+    if(hidden)end.push(...s.hidden);
+    end.push({sys:'탈출 성공',ok:1,after:null});
+    say(end.map((x,i)=>i===end.length-1?{...x}:x));
+    G.ended=true;clearSave(G.k);$('msg').disabled=true;$('sendBtn').disabled=true;updateSide();
+    const wait=()=>{if(G&&G.queue.length===0&&!G.typing)return win(hidden);setTimeout(wait,300);};setTimeout(wait,600);
+    return;
+  }
+  addPin(s.stages[G.stage].pin);
+  say(st.success);
+}
+$('hintBtn').addEventListener('click',()=>{
+  if(!G||G.ended)return;const s=G.s,st=s.stages[G.stage];if(!st)return;
+  if(G.hintsUsed>=s.hintLimit)return;
+  const i=G.hintIdx[G.stage]||0;G.hintIdx[G.stage]=Math.min(i+1,st.hints.length-1);G.hintsUsed++;
+  G.battery-=s.hintCost;updateSide();
+  push('npc',{sys:`힌트를 사용했습니다 (배터리 -${s.hintCost}%)`});
+  if(G.battery<=0)return fail();
+  checkBattery();
+  if(G.room!=='npc')openRoom('npc');
+  say([{t:st.hints[i],raw:true}]);
+});
+
+/* ───────── 엔딩 ───────── */
+function finish(){clearTimeout(qTimer);G.queue.length=0;G.typing=false;showTyping();clearInterval(clockTimer);}
+function fail(){
+  G.ended=true;clearSave(G.k);finish();updateSide();presenceClear();
+  RESULT={diff:G.k,tag:`${G.s.label} · 연결 끊김`};
+  push('npc',{sys:`${G.s.npc.name}님과 연결이 끊어졌습니다`});
+  $('msg').disabled=true;$('sendBtn').disabled=true;
+  setTimeout(()=>showEnd({title:'연결 끊김',sub:G.s.failText||`${G.s.npc.name}님의 휴대폰이 꺼졌어요. 아침에 경비 아저씨가 발견했대요…`,win:false}),900);
+}
+function win(hidden){
+  clearSave(G.k);finish();
+  const time=Date.now()-G.t0,k=G.k,b=Math.max(0,G.battery);
+  RESULT={diff:k,tag:`${G.s.label} · ${hidden?'히든 엔딩':'탈출'} · ${mmss(time)} · 배터리 ${b}%`};presenceWin();
+  const prev=REC.best[k];if(!prev||time<prev.time)REC.best[k]={time,battery:b};REC.cleared[k]=true;saveRec();
+  showEnd({title:hidden?(G.k==='easy'?'히든 엔딩: 내일 커피는 제가 쏠게요':'히든 엔딩: 첫 봄동은 선배 거예요'):'탈출 성공',sub:hidden?`배터리를 ${b}%나 남기고 구해 냈어요. ${G.k==='easy'?'강사원님이 기프티콘을 보냈어요.':'윤대리님이 봄동을 예약해 뒀어요.'}`:`${G.s.npc.name}님이 무사히 퇴근했어요. 배터리를 ${G.s.hiddenAt||50}% 이상 남기면 히든 엔딩이 있어요.`,win:true,time,b});
+}
+function showEnd(o){
+  const nextK={easy:'normal',normal:'hard'}[G.k];
+  $('endCard').innerHTML=`<span style="font-size:13px;color:var(--sub)">${esc(G.s.label)} · ${esc(G.s.npc.name)}</span><h2>${esc(o.title)}</h2><p style="margin:0;color:var(--sub)">${esc(o.sub)}</p>
+    ${o.win?`<div class="big"><div><b>${mmss(o.time)}</b><span>걸린 시간</span></div><div><b>${o.b}%</b><span>남은 배터리</span></div></div>
+    <div style="font-size:13px;color:var(--sub)">힌트 ${G.hintsUsed}회 · 오답 ${G.wrongN}회${nextK&&SCEN[nextK].stages&&!SCEN[nextK].open&&REC.cleared[G.k]?` · ${SCEN[nextK].label} 난이도가 열렸어요`:''}</div>`:''}
+    <form class="gbf" id="endGb" style="margin:0"><label class="sr" for="endGbIn">방명록 한마디</label><input id="endGbIn" maxlength="100" placeholder="방명록에 한마디 (결과가 같이 남아요)"><button>남기기</button></form>
+    <div class="muted" id="endGbMsg" style="margin-top:-6px">${BK?'':'실시간 서버가 연결되면 방명록을 남길 수 있어요'}</div>
+    <div class="row"><button class="btn" id="eRetry">다시 하기</button><button class="btn pri" id="eHome">다른 메시지 보기</button></div>`;
+  $('endOv').classList.add('on');
+  $('eRetry').onclick=()=>{$('endOv').classList.remove('on');startGame(G.k);};
+  $('eHome').onclick=()=>{$('endOv').classList.remove('on');toStart();};
+  $('endGb').addEventListener('submit',e=>{e.preventDefault();postGuestbook($('endGbIn').value,RESULT&&RESULT.tag,$('endGbMsg'),()=>{$('endGbIn').value='';$('endGbIn').disabled=true;});});
+  $('eHome').focus();
+}
+function toStart(){saveGame();presenceClear();clearTimeout(qTimer);clearInterval(clockTimer);G=null;$('game').classList.remove('on');$('start').style.display='block';renderStart();}
+$('quitBtn').addEventListener('click',toStart);$('quitM').addEventListener('click',toStart);$('hintM').addEventListener('click',()=>$('hintBtn').click());
+
+/* ───────── 사진 뷰어 ───────── */
+let vKey=null,vZoomed=false;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ph]');if(b&&G)openViewer(b.dataset.ph);});
+function openViewer(k){
+  vKey=k;vZoomed=false;const p=PH[k];
+  $('vWho').textContent=G.s.npc.name;$('vMeta').textContent=`${p.file} · ${p.title}`;
+  drawViewer();$('viewOv').classList.add('on');$('vZoom').focus();
+}
+function drawViewer(){
+  const p=PH[vKey];$('vStage').innerHTML=photoSvg(vKey,vZoomed?p.zoom:p.full);
+  $('vCap').textContent=p.cap[vZoomed?1:0];$('vZoom').textContent=vZoomed?'원래대로':'확대';
+  const can=vZoomed&&p.pin&&!G.pins.includes(p.pin);$('vPin').disabled=!can;$('vPin').style.opacity=can?1:.5;
+  $('vPin').textContent=p.pin&&G.pins.includes(p.pin)?'고정됨':'단서로 고정';
+}
+$('vZoom').onclick=()=>{vZoomed=!vZoomed;drawViewer();};
+$('vPin').onclick=()=>{addPin(PH[vKey].pin);drawViewer();};
+const closeViewer=()=>{$('viewOv').classList.remove('on');$('msg').focus();};
+$('vClose').onclick=closeViewer;
+$('viewOv').addEventListener('click',e=>{if(e.target.id==='viewOv')closeViewer();});
+
+/* ───────── 보스키 ───────── */
+function toggleBoss(){const b=$('boss'),on=!b.classList.contains('on');b.classList.toggle('on',on);b.setAttribute('aria-hidden',String(!on));document.title=on?'개발팀 워크스페이스':'사내톡';}
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  if($('viewOv').classList.contains('on')){closeViewer();return;}
+  toggleBoss();
+});
+$('boss').addEventListener('click',toggleBoss);
+
+/* ───────── 실시간: 접속자 + 방명록 ─────────
+   claude.ai 아티팩트에서 열면 내장 저장소(db)를 자동으로 써요. 아래 설정은 필요 없어요.
+   다른 곳에 직접 올릴 때만 Firebase Realtime Database를 써요.
+   Firebase 콘솔 > 프로젝트 설정 > 내 앱(웹)의 설정값을 그대로 붙여 넣으세요.
+   databaseURL이 비어 있으면 실시간 기능만 꺼지고 게임은 그대로 돌아가요. */
+const firebaseConfig = {
+  apiKey: "AIzaSyD1Auq-r91KZH1fKF-teqTjZdN1lth3tOw",
+  authDomain: "escape-room-f7aae.firebaseapp.com",
+  databaseURL: "https://escape-room-f7aae-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "escape-room-f7aae",
+  storageBucket: "escape-room-f7aae.firebasestorage.app",
+  messagingSenderId: "303192326353",
+  appId: "1:303192326353:web:69bfa84c3ba8f4b82505f0",
+  measurementId: "G-WV2SDTRQL5"
+};
+
+const FB_VER='10.12.2';
+/* BK: 연결된 저장소. {set(v),clear(),post(v)} · BK.ro면 보기 전용 */
+let BK=null,LIVE='off',PRES={},GB=[],RESULT=null,pTimer=null,discReg=false;
+let NAME='';try{NAME=localStorage.getItem('msgEscapeName')||''}catch(e){}
+const SID=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+const myName=()=>NAME.trim()||'익명의 선배';
+function setName(v){NAME=String(v).replace(/[\n\r]/g,'').slice(0,12);try{localStorage.setItem('msgEscapeName',NAME)}catch(e){}presenceUpdate();}
+function renderLiveStat(){const el=$('liveStat');if(!el)return;el.textContent={on:'● 실시간 연결됨',off:'실시간 기능 꺼짐 (claude.ai 링크로 열면 켜져요)',ro:'보기 전용 · 구경만 할 수 있어요',err:'실시간 서버에 연결하지 못했어요',wait:'연결 중…'}[LIVE];el.style.color=LIVE==='on'?'#2E9E5E':'';}
+function live(l){LIVE=l;renderLiveStat();renderPresence();renderGuestbook();}
+async function initLive(){
+  live('wait');
+  if(window.claude&&claude.use){
+    try{const db=await claude.use('db');if(db)return await initDB(db);}catch(e){}
+  }
+  if(firebaseConfig.databaseURL)return initFB();
+  live(window.claude?'err':'off');
+}
+async function initDB(db){
+  let can=null;try{const u=await claude.use('user');can=u?await u.can('data.write'):null;}catch(e){}
+  const pres=db.collection('presence'),gb=db.collection('guestbook'),mine=pres.doc(SID);
+  /* 같은 문서에는 한 번에 하나씩만 저장 */
+  let chain=Promise.resolve();const run=f=>chain=chain.then(f,f);
+  BK={ro:can===false,set:v=>run(()=>mine.set(v)),clear:()=>run(()=>mine.delete()),post:v=>gb.add({...v,at:Date.now()})};
+  const ok=()=>{if(LIVE==='wait'){live(BK.ro?'ro':'on');presenceUpdate(true);}};
+  const dead=()=>{BK=null;live('err');};
+  let swept=false;
+  pres.onSnapshot(sn=>{
+    PRES={};sn.docs.forEach(d=>{PRES[d.id]=d.data();});renderPresence();
+    if(sn.metadata.fromCache)return;ok();
+    /* 창을 그냥 닫아서 남은 지난 접속 기록 정리 */
+    if(!swept&&BK&&!BK.ro){swept=true;sn.docs.forEach(d=>{const v=d.data();if(Date.now()-(+v.updatedAt||0)>3600000)pres.doc(d.id).delete().catch(()=>{});});}
+  },dead);
+  gb.orderBy('at','desc').limit(40).onSnapshot(sn=>{GB=sn.docs.map(d=>d.data());renderGuestbook();},dead);
+  setTimeout(()=>{if(LIVE==='wait'){const el=$('liveStat');if(el)el.textContent='연결이 늦어지고 있어요…';}},10000);
+}
+async function initFB(){
+  try{
+    const appM=await import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-app.js`);
+    const F=await import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-database.js`);
+    const db=F.getDatabase(appM.initializeApp(firebaseConfig)),mine=F.ref(db,'escape/presence/'+SID);
+    BK={set:v=>{if(!discReg){F.onDisconnect(mine).remove();discReg=true;}return F.set(mine,v);},clear:()=>F.remove(mine),
+      post:v=>F.push(F.ref(db,'escape/guestbook'),{...v,at:F.serverTimestamp()})};
+    F.onValue(F.ref(db,'.info/connected'),sn=>{live(sn.val()?'on':'wait');if(sn.val()){discReg=false;presenceUpdate(true);}});
+    F.onValue(F.ref(db,'escape/presence'),sn=>{PRES=sn.val()||{};renderPresence();});
+    F.onValue(F.query(F.ref(db,'escape/guestbook'),F.limitToLast(40)),sn=>{GB=[];sn.forEach(c=>{GB.push(c.val());});GB.reverse();renderGuestbook();});
+  }catch(e){BK=null;live('err');}
+}
+function presenceUpdate(now){
+  if(!BK||BK.ro||!G||G.ended)return;
+  clearTimeout(pTimer);
+  pTimer=setTimeout(()=>{
+    if(!BK||!G||G.ended)return;
+    BK.set({name:myName(),diff:G.k,stage:Math.min(G.stage+1,G.s.stages.length),stages:G.s.stages.length,battery:Math.max(0,G.battery),updatedAt:Date.now()}).catch(()=>{});
+  },now?0:700);
+}
+function presenceClear(){clearTimeout(pTimer);if(BK&&!BK.ro)BK.clear().catch(()=>{});}
+function presenceWin(){
+  clearTimeout(pTimer);if(!BK||BK.ro||!G)return;
+  BK.set({name:myName(),diff:G.k,stage:G.s.stages.length,stages:G.s.stages.length,battery:Math.max(0,G.battery),updatedAt:Date.now(),cleared:true}).catch(()=>{});
+  /* 15초 뒤 목록에서 빼기. 그사이 새 게임을 시작했으면 그대로 둠 */
+  pTimer=setTimeout(()=>{if(!G||G.ended)presenceClear();},15000);
+}
+/* 보고 있는 동안만 접속 표시를 갱신하고, 오래된 사람은 목록에서 뺌 */
+setInterval(()=>{if(!document.hidden)presenceUpdate(true);renderPresence();},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)presenceUpdate(true);});
+addEventListener('pagehide',()=>{if(G&&!G.ended)presenceClear();});
+function liveRows(excludeMe){
+  const t=Date.now();
+  return Object.entries(PRES).filter(([k,v])=>v&&typeof v==='object'&&t-(+v.updatedAt||0)<5*60000&&!(excludeMe&&k===SID))
+    .sort((a,b)=>(b[1].updatedAt||0)-(a[1].updatedAt||0)).slice(0,30)
+    .map(([k,v])=>{const lab=SCEN[v.diff]?SCEN[v.diff].label:'?';
+      const det=v.cleared?'방금 탈출 성공!':`${lab} · ${+v.stage||1}/${+v.stages||1}단계 · 배터리 ${Math.max(0,+v.battery||0)}%`;
+      return `<div class="live"><span class="dot${v.cleared?' win':''}"></span><b>${esc(String(v.name||'익명').slice(0,12))}${k===SID?' (나)':''}</b><small>${esc(det)}</small></div>`;});
+}
+function renderPresence(){
+  const all=liveRows(false),others=liveRows(true);
+  if($('liveStart')){$('liveStart').innerHTML=all.length?all.join(''):`<div class="muted">${LIVE==='on'||LIVE==='ro'?'지금은 아무도 없어요. 첫 번째로 구하러 가 볼까요?':'실시간 서버가 연결되면 지금 플레이 중인 친구들이 여기에 떠요.'}</div>`;$('liveN2').textContent=all.length?all.length+'명':'';}
+  if($('liveSide')){$('liveSide').innerHTML=others.length?others.join(''):'<div class="muted">지금은 나 혼자예요</div>';$('liveN').textContent=others.length?others.length+'명':'';}
+  if($('liveCnt'))$('liveCnt').textContent=others.length?`● 같이 하는 중 ${others.length}명`:'';
+}
+const fmtAt=a=>{if(typeof a!=='number')return'';const d=new Date(a),n=new Date();const hm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');return d.toDateString()===n.toDateString()?hm:`${d.getMonth()+1}/${d.getDate()} ${hm}`;};
+function renderGuestbook(){
+  const el=$('gbList');if(!el)return;
+  if($('gbBtn'))$('gbBtn').disabled=!BK||!!BK.ro;
+  if($('gbIn'))$('gbIn').placeholder=BK&&BK.ro?'보기 전용이라 글은 남길 수 없어요':'한마디 남기기 (100자)';
+  if(!BK){el.innerHTML='<div class="muted">실시간 서버가 연결되면 방명록을 보고 남길 수 있어요.</div>';return;}
+  el.innerHTML=GB.length?GB.map(g=>`<div class="gb"><b>${esc(String(g.name||'익명').slice(0,12))}</b>${g.tag?`<span class="rt">${esc(String(g.tag).slice(0,60))}</span>`:''}<time>${esc(fmtAt(g.at))}</time><p>${esc(String(g.text||'').slice(0,100))}</p></div>`).join(''):'<div class="muted">아직 방명록이 비어 있어요. 첫 글을 남겨 주세요!</div>';
+}
+let lastPost=0;try{lastPost=+localStorage.getItem('msgEscapeLastPost')||0}catch(e){}
+function postGuestbook(text,tag,msgEl,done){
+  const t=String(text||'').trim().slice(0,100);
+  const say=m=>{if(msgEl)msgEl.textContent=m;};
+  if(!BK){say('실시간 서버에 연결되지 않았어요');return;}
+  if(BK.ro){say('보기 전용이라 글은 남길 수 없어요');return;}
+  if(!t){say('내용을 적어 주세요');return;}
+  const wait=20-Math.floor((Date.now()-lastPost)/1000);
+  if(wait>0){say(`${wait}초 뒤에 다시 남길 수 있어요`);return;}
+  BK.post({name:myName(),text:t,tag:tag||null})
+    .then(()=>{lastPost=Date.now();try{localStorage.setItem('msgEscapeLastPost',String(lastPost))}catch(e){}say('남겼어요!');if(done)done();})
+    .catch(e=>say(e&&e.code==='invalid_argument'?'이 계정으로는 글을 남길 수 없어요 (보기 전용)':'저장하지 못했어요. 잠시 뒤 다시 해 주세요'));
+}
+
+renderStart();
+initLive();
+}
+</script>
+</body>
+</html>
